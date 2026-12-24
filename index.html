@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slide PSM 3D | Video</title>
+<meta name="description" content="Saksikan animasi dan transisi slide pembentangan PSM 3D.">
+<meta name="theme-color" content="#140c25">
+<meta property="og:title" content="Slide PSM 3D | Video">
+<meta property="og:description" content="Saksikan animasi dan transisi slide pembentangan PSM 3D.">
+<meta property="og:image" content="https://thundermatch.github.io/slide-psm/poster.jpg">
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Anton;src:url(anton.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Montserrat;src:url(montserrat.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100svh;background:#140c25;color:#fff;font:600 1rem/1.5 Montserrat,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;padding:clamp(1.5rem,4vh,3rem) 1rem;text-align:center}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(20,12,37,.62),rgba(20,12,37,.93)),url(bg.jpg) center/cover}
+main{width:min(100%,60rem,100vh);min-width:min(100%,20rem);margin:0 auto}
+h1{font:400 clamp(2.9rem,11vw,5.5rem)/1.1 Anton,Impact,sans-serif;text-transform:uppercase;text-wrap:balance}
+h1 span{color:#ffc84a}
+p{margin:.75rem auto 0;max-width:34rem;text-wrap:balance}
+.v{position:relative;margin:1.5rem 0;border-radius:14px;overflow:hidden;aspect-ratio:16/9;background:#000;border:2px solid #ffc84a;box-shadow:0 0 36px rgba(190,20,220,.55)}
+video{display:block;width:100%;height:100%}
+button{position:absolute;inset:0;width:100%;border:0;background:rgba(20,12,37,.35);cursor:pointer;display:grid;place-items:center;font:inherit}
+button b{display:flex;align-items:center;gap:.65rem;background:#ffc84a;color:#1d0b33;font-weight:800;font-size:clamp(1rem,3.5vw,1.25rem);padding:.8em 1.5em;border-radius:99px}
+button:hover b{background:#ffd873}
+button:focus-visible{outline:4px solid #fff;outline-offset:-8px}
+button[hidden]{display:none}
+ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+li{font-size:clamp(.75rem,2.6vw,1rem);line-height:1.35}
+li strong{display:block;font:400 clamp(1.15rem,5vw,2rem)/1.3 Anton,Impact,sans-serif}
+</style>
+</head>
+<body>
+<main>
+<h1>Nak slide <span>macam ni?</span></h1>
+<p>Saksikan animasi dan transisi slide pembentangan.</p>
+<div class="v">
+<video id="v" src="demo.mp4" poster="poster.jpg" preload="metadata" controls playsinline></video>
+<button id="b" type="button" hidden><b><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1v18l16-9z" fill="currentColor"/></svg>Tonton sekarang</b></button>
+</div>
+<ul>
+<li><strong>34 SLIDE</strong>semuanya beranimasi</li>
+<li><strong>5 TEMA 3D</strong>warna bertukar ikut bab</li>
+<li><strong>POWERPOINT</strong>boleh edit sendiri</li>
+</ul>
+</main>
+<script>
+var v=document.getElementById('v'),b=document.getElementById('b');
+v.controls=false;b.hidden=false;
+function on(){b.hidden=true;v.controls=true}
+b.onclick=function(){on();var p=v.play();if(p)p.catch(function(){});v.focus()};
+v.addEventListener('play',on);
+</script>
+</body>
+</html>
