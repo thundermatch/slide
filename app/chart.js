@@ -1,0 +1,63 @@
+// Pelukis carta asas: bar, line, area, pie, doughnut, scatter
+import { kid, kids, at, attr, num } from './xml.js';
+const NS = 'http://www.w3.org/2000/svg';
+const S = (n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) if (a[k] != null) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+const pts = e => { const c = e && [...e.getElementsByTagName('*')].filter(x => x.localName === 'pt'); if (!c) return []; const o = []; for (const p of c) o[num(p, 'idx', o.length)] = kid(p, 'v')?.textContent ?? ''; return o; };
+const val = (e, n, d) => attr(kid(e, n), 'val', d);
+function nice(lo, hi, n = 5) { if (hi === lo) hi = lo + 1; const r = (hi - lo) / n, m = 10 ** Math.floor(Math.log10(r)), s = [1, 2, 2.5, 5, 10].find(k => k * m >= r) * m; return [Math.floor(lo / s + 1e-9) * s, Math.ceil(hi / s - 1e-9) * s, s]; }
+function fmt(v, f) { if (!isFinite(v)) return ''; if (f && /%/.test(f)) return (v * 100).toFixed((f.split('.')[1] || '').replace(/[^0#]/g, '').length) + '%'; const d = f && /\./.test(f) ? (f.split('.')[1].match(/^[0#]+/) || [''])[0].length : null; const s = d != null ? v.toFixed(d) : String(+v.toFixed(4)); const cur = f && (f.match(/"([^"]+)"/) || f.match(/([$€£]|RM)/) || [])[1]; return (cur && f.indexOf(cur) < f.search(/[0#]/) ? cur : '') + (f && /,/.test(f) || Math.abs(v) >= 1e4 ? s.replace(/\B(?=(\d{3})+(?!\d)(?<!\.\d*))/g, ',') : s); }
+export function drawChart(cs, W, H, X) {
+  const svg = S('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'gm' }), ch = kid(cs, 'chart'), pa = kid(ch, 'plotArea');
+  const solid = (sp, d) => { const f = sp && X.fill(sp); return !f ? d : f.t === 'solid' ? X.css(f.c) : f.t === 'grad' ? X.css(f.st[0][1]) : f.t === 'none' ? 'none' : d; };
+  const tp = e => { const p = e && [...e.getElementsByTagName('*')].find(x => /^(defRPr|rPr)$/.test(x.localName)); return { sz: p && num(p, 'sz') ? num(p, 'sz') / 75 : null, c: p && solid(p, null), b: p && attr(p, 'b') === '1' }; };
+  const gt = tp(kid(cs, 'txPr')), base = gt.sz || 13.33, ink = gt.c || 'rgb(89,89,89)';
+  const T = (x, y, s, o = {}) => { const e = S('text', { x, y, fill: o.c || ink, 'font-size': o.sz || base, 'text-anchor': o.a || 'middle', 'dominant-baseline': 'central', 'font-weight': o.b ? 700 : 400, 'font-family': X.stack, transform: o.r ? `rotate(${o.r} ${x} ${y})` : null }, s); svg.append(e); return e; };
+  const bgc = solid(kid(cs, 'spPr'), 'none'); if (bgc !== 'none') svg.append(S('rect', { width: W, height: H, fill: bgc }));
+  const groups = kids(pa).filter(e => /Chart$/.test(e.localName)), acc = i => { const k = X.scheme['accent' + (i % 6 + 1)] || { r: 80, g: 120, b: 200 }; const q = i < 6 ? 1 : .65; return X.css({ r: k.r * q, g: k.g * q, b: k.b * q, a: 1 }); };
+  let all = [];
+  for (const g of groups) { const vary = val(g, 'varyColors', '0') === '1', t = g.localName;
+    for (const s of kids(g, 'ser')) { const i = +val(s, 'idx', all.length), sp = kid(s, 'spPr'), ln = kid(sp, 'ln'); const dl = kid(s, 'dLbls') || kid(g, 'dLbls');
+      const o = { t, g, name: pts(kid(s, 'tx'))[0] || '', cat: pts(kid(s, 'cat') || kid(s, 'xVal')), v: Array.from(pts(kid(s, 'val') || kid(s, 'yVal')), x => x === undefined || x === '' ? null : +x), i, dl: dl && ['showVal', 'showPercent', 'showCatName'].some(n => val(dl, n) === '1') ? { v: val(dl, 'showVal') === '1', p: val(dl, 'showPercent') === '1', cat: val(dl, 'showCatName') === '1', ...tp(dl), f: attr(kid(dl, 'numFmt'), 'formatCode') } : null, nf: [...s.getElementsByTagName('*')].filter(e => e.localName === 'formatCode').pop()?.textContent, smooth: val(s, 'smooth') === '1', pt: {} };
+      const isL = /line|scatter|radar/i.test(t); o.col = isL ? solid(ln, null) || solid(sp, null) || acc(i) : solid(sp, acc(i)); o.lw = Math.max(1, num(ln, 'w', 28575) / 9525); o.noLn = ln && kid(ln, 'noFill');
+      for (const d of kids(s, 'dPt')) o.pt[val(d, 'idx')] = solid(kid(d, 'spPr'), null);
+      if (vary && kids(g, 'ser').length === 1 || /pie|doughnut/i.test(t)) o.v.forEach((_, k) => o.pt[k] = o.pt[k] || acc(k)); all.push(o); } }
+  if (!all.length) return svg;
+  let top = 8, bot = H - 8, L = 8, R = W - 8; const pie = /pie|doughnut/i.test(all[0].t);
+  const ti = kid(ch, 'title'), auto = val(ch, 'autoTitleDeleted', '0') === '1';
+  if (ti || !auto && all.length === 1) { const tx = ti && [...ti.getElementsByTagName('*')].filter(e => e.localName === 't').map(e => e.textContent).join('') || (all.length === 1 ? all[0].name : ''); if (tx) { const q = tp(ti), sz = q.sz || base * 1.4; T(W / 2, top + sz * .7, tx, { sz, c: q.c, b: q.b }); if (val(ti, 'overlay', '0') !== '1') top += sz * 1.6; } }
+  const lg = kid(ch, 'legend');
+  if (lg) { const pos = val(lg, 'legendPos', 'r'), q = tp(lg), sz = q.sz || base, it = pie ? all[0].cat.map((c, k) => [c, all[0].pt[k]]) : all.map(s => [s.name, s.col]), wd = s => String(s).length * sz * .52 + sz * 1.6;
+    if (/[tb]/.test(pos[0]) && pos !== 'tr') { let x = (W - it.reduce((a, i) => a + wd(i[0]), 0)) / 2; const y = pos === 'b' ? bot - sz * .7 : top + sz * .7; for (const [n, c] of it) { svg.append(S('rect', { x, y: y - sz * .3, width: sz * .6, height: sz * .6, fill: c })); T(x + sz * .9, y, n, { a: 'start', sz, c: q.c }); x += wd(n); } pos === 'b' ? bot -= sz * 2 : top += sz * 2; }
+    else { const w = Math.min(W * .35, Math.max(...it.map(i => wd(i[0])))), x = pos === 'l' ? L : R - w; let y = (top + bot) / 2 - it.length * sz * .75 + sz * .75; for (const [n, c] of it) { svg.append(S('rect', { x, y: y - sz * .3, width: sz * .6, height: sz * .6, fill: c })); T(x + sz * .9, y, n, { a: 'start', sz, c: q.c }); y += sz * 1.5; } pos === 'l' ? L += w + 8 : R -= w + 8; } }
+  if (pie) {
+    const s = all[0], sum = s.v.reduce((a, b) => a + Math.abs(b || 0), 0) || 1, cx = (L + R) / 2, cy = (top + bot) / 2, r = Math.min(R - L, bot - top) / 2 * .92, ri = /doughnut/i.test(s.t) ? r * +val(s.g, 'holeSize', 50) / 100 : 0; let a = (+val(s.g, 'firstSliceAng', 0) - 90) * Math.PI / 180;
+    s.v.forEach((v, k) => { const f = Math.abs(v || 0) / sum, b = a + Math.min(f, .9999) * 2 * Math.PI, big = f > .5 ? 1 : 0, P = (q, z) => `${cx + z * Math.cos(q)} ${cy + z * Math.sin(q)}`;
+      svg.append(S('path', { d: `M${P(a, r)}A${r} ${r} 0 ${big} 1 ${P(b, r)}` + (ri ? `L${P(b, ri)}A${ri} ${ri} 0 ${big} 0 ${P(a, ri)}Z` : `L${cx} ${cy}Z`), fill: s.pt[k], stroke: '#fff', 'stroke-width': 1.5 }));
+      if (s.dl && f > .02) { const m = (a + b) / 2, z = ri ? (r + ri) / 2 : r * .65; T(cx + z * Math.cos(m), cy + z * Math.sin(m), [s.dl.cat && s.cat[k], s.dl.v && fmt(v, s.dl.f || s.nf), s.dl.p && Math.round(f * 100) + '%'].filter(Boolean).join(' '), { sz: s.dl.sz, c: s.dl.c || '#fff', b: s.dl.b }); } a = b; });
+    return svg;
+  }
+  const bars = all.filter(s => /bar/i.test(s.t)), horiz = bars.length && val(bars[0].g, 'barDir') === 'bar', grp = val(all[0].g, 'grouping', 'standard'), stk = /tacked/.test(grp), pct = /percent/.test(grp), sc = /scatter|bubble/i.test(all[0].t);
+  const n = Math.max(...all.map(s => s.v.length)), cat = all.find(s => s.cat.length)?.cat || [];
+  const tot = k => all.reduce((a, s) => a + Math.abs(s.v[k] || 0), 0) || 1; if (pct) for (const s of all) s.d = s.v.map((v, k) => (v || 0) / tot(k)); else for (const s of all) s.d = s.v;
+  let lo = 0, hi = 0; if (stk) for (let k = 0; k < n; k++) { let p = 0, m = 0; for (const s of all) (s.d[k] || 0) >= 0 ? p += s.d[k] || 0 : m += s.d[k]; hi = Math.max(hi, p); lo = Math.min(lo, m); } else { const v = all.flatMap(s => s.d).filter(x => x != null); hi = Math.max(...v); lo = Math.min(...v); if (lo > 0 && (bars.length || lo < hi * .8)) lo = 0; }
+  const axs = kids(pa).filter(e => /Ax$/.test(e.localName)), va = axs.filter(e => e.localName === 'valAx').pop(), ca = axs.find(e => /catAx|dateAx/.test(e.localName)) || (sc ? axs.find(e => e.localName === 'valAx') : null);
+  let [y0, y1, st] = pct ? [0, 1, .2] : nice(lo, hi); const mn = attr(at(va, 'scaling/min'), 'val'), mx = attr(at(va, 'scaling/max'), 'val'), mu = val(va, 'majorUnit'); if (mn != null) y0 = +mn; if (mx != null) y1 = +mx; if (mu) st = +mu; else if (mn != null || mx != null) st = nice(y0, y1)[2];
+  const nf = pct ? '0%' : attr(kid(va, 'numFmt'), 'formatCode') || all[0].nf, vq = tp(kid(va, 'txPr')), cq = tp(kid(ca, 'txPr')), vs = vq.sz || base, csz = cq.sz || base, vd = val(va, 'delete', '0') === '1', cd = val(ca, 'delete', '0') === '1';
+  const tk = []; for (let y = y0; y <= y1 + st * 1e-6; y += st) tk.push(+y.toFixed(10)); const vw = vd ? 0 : Math.max(...tk.map(y => fmt(y, nf).length)) * vs * .55 + 8, cw = cd ? 0 : Math.max(0, ...cat.map(c => String(c).length)) * csz * .5 + 8;
+  if (horiz) { L += Math.min(W * .35, cw); bot -= vd ? 4 : vs * 1.6; R -= vs; } else { L += vw; bot -= cd ? 4 : csz * 1.7; top += vs * .5; }
+  const Y = v => horiz ? L + (v - y0) / (y1 - y0) * (R - L) : bot - (v - y0) / (y1 - y0) * (bot - top), gl = kid(va, 'majorGridlines');
+  for (const y of tk) { const p = Y(y); if (gl) svg.append(S('line', { ...(horiz ? { x1: p, x2: p, y1: top, y2: bot } : { x1: L, x2: R, y1: p, y2: p }), stroke: solid(at(gl, 'spPr/ln'), '#d9d9d9'), 'stroke-width': 1 })); if (!vd) horiz ? T(p, bot + vs * .9, fmt(y, nf), { sz: vs, c: vq.c }) : T(L - 6, p, fmt(y, nf), { a: 'end', sz: vs, c: vq.c }); }
+  const span = horiz ? bot - top : R - L, step = span / (n || 1), rev = horiz && attr(at(ca, 'scaling/orientation'), 'val') !== 'maxMin', C = k => horiz ? (rev ? bot - (k + .5) * step : top + (k + .5) * step) : L + (k + .5) * step;
+  let xs = null; if (sc) { const v = all.flatMap(s => s.cat.map(Number)).filter(isFinite), q = nice(Math.min(0, ...v), Math.max(...v)); xs = x => L + (x - q[0]) / (q[1] - q[0]) * (R - L); if (!cd) for (let x = q[0]; x <= q[1] + 1e-9; x += q[2]) T(xs(x), bot + csz * .9, fmt(x), { sz: csz, c: cq.c }); }
+  else if (!cd) { const every = horiz ? 1 : Math.max(1, Math.ceil(Math.min(8, Math.max(...cat.map(c => String(c).length))) * csz * .52 / step)); cat.forEach((c, k) => { if (k % every) return; const m = horiz ? 99 : Math.floor(step * every / (csz * .5)); let s = String(c); if (s.length > m) s = s.slice(0, Math.max(3, m - 1)) + '…'; horiz ? T(L - 6, C(k), s, { a: 'end', sz: csz, c: cq.c }) : T(C(k), bot + csz * .9, s, { sz: csz, c: cq.c }); }); }
+  const gw = bars.length ? +val(bars[0].g, 'gapWidth', 150) / 100 : 0, ov = bars.length ? +val(bars[0].g, 'overlap', stk ? 100 : 0) / 100 : 0, nb = stk ? 1 : bars.length, bw = nb ? step / (nb - (nb - 1) * ov + gw) : 0, P = [], M = [];
+  const lab = (s, k, x, y, v) => { if (s.dl) T(x, y, fmt(s.v[k], s.dl.f || (pct ? '0%' : s.nf)), { sz: s.dl.sz, c: s.dl.c, b: s.dl.b }); };
+  bars.forEach((s, j) => s.d.forEach((v, k) => { if (v == null) return; const b0 = stk ? (v >= 0 ? P[k] || 0 : M[k] || 0) : Math.max(0, y0), b1 = stk ? b0 + v : v; if (stk) (v >= 0 ? P : M)[k] = b1; const o = C(k) - step / 2 + bw * gw / 2 + (stk ? 0 : (horiz && rev ? nb - 1 - j : j) * bw * (1 - ov)), a = Y(b0), z = Y(b1);
+    svg.append(S('rect', horiz ? { x: Math.min(a, z), y: o, width: Math.abs(z - a), height: bw, fill: s.pt[k] || s.col } : { x: o, y: Math.min(a, z), width: bw, height: Math.abs(z - a), fill: s.pt[k] || s.col })); if (stk) horiz ? lab(s, k, (a + z) / 2, o + bw / 2) : lab(s, k, o + bw / 2, (a + z) / 2); else horiz ? lab(s, k, z + (s.dl?.sz || base) * 1.1, o + bw / 2) : lab(s, k, o + bw / 2, z - (s.dl?.sz || base) * .7); }));
+  const acu = [];
+  for (const s of all.filter(q => !/bar/i.test(q.t))) { const p = []; s.d.forEach((v, k) => { if (v == null) return; if (stk) { acu[k] = (acu[k] || 0) + v; v = acu[k]; } p.push([xs ? xs(+s.cat[k]) : C(k), Y(v), k]); }); if (!p.length) continue;
+    let d = 'M' + p[0][0] + ' ' + p[0][1]; for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; d += s.smooth ? `C${(a[0] + b[0]) / 2} ${a[1]} ${(a[0] + b[0]) / 2} ${b[1]} ${b[0]} ${b[1]}` : `L${b[0]} ${b[1]}`; }
+    if (/area/i.test(s.t)) svg.insertBefore(S('path', { d: d + `L${p[p.length - 1][0]} ${bot}L${p[0][0]} ${bot}Z`, fill: s.col }), svg.children[1] || null); else { if (!s.noLn && !(sc && val(s.g, 'scatterStyle') === 'lineMarker' && s.noLn)) svg.append(S('path', { d, fill: 'none', stroke: s.col, 'stroke-width': s.lw, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })); if (sc || val(s.g, 'marker') === '1') for (const q of p) svg.append(S('circle', { cx: q[0], cy: q[1], r: 3.5, fill: s.col })); } for (const q of p) lab(s, q[2], q[0], q[1] - base * .9); }
+  svg.append(S('line', horiz ? { x1: Y(Math.max(0, y0)), x2: Y(Math.max(0, y0)), y1: top, y2: bot, stroke: '#bfbfbf' } : { x1: L, x2: R, y1: Y(Math.max(0, y0)), y2: Y(Math.max(0, y0)), stroke: '#bfbfbf' }));
+  return svg;
+}
